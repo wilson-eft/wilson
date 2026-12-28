@@ -202,6 +202,14 @@ class TestWilsonConfig(unittest.TestCase):
             wc_ref = WETrunner(wc_ref, par).run(2)
             self.assertAlmostEqual(wc['SedRR_1112'], wc_ref['SedRR_1112'])
 
+    def test_config_parameters_smeft_translation(self):
+        # the parameters must also be used for the translation after running in SMEFT
+        w = wilson.Wilson({'lq1_1112': 1e-8}, 1000, 'SMEFT', 'Warsaw up')
+        w.set_option('parameters', {'Vus': 0.1})
+        wc = w.match_run(999.9999, 'SMEFT', 'Warsaw up')
+        self.assertAlmostEqual(wc['lq1_1112'] * 1e8, 1, places=4)
+        self.assertAlmostEqual(wc['lq1_1111'] * 1e8, 0, places=4)
+
     def test_clearcache(self):
         w = wilson.Wilson({'CVLL_sdsd': 1}, 160, 'WET', 'flavio')
         # after init, cache empty
