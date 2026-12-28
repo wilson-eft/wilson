@@ -4,6 +4,8 @@ import wilson
 import numpy as np
 import pkgutil
 from wilson.parameters import p
+from wilson.run.wet import WETrunner
+from wilson.util.qcd import alpha_s
 import ckmutil.ckm, ckmutil.diag
 import voluptuous as vol
 import warnings
@@ -178,6 +180,27 @@ class TestWilsonConfig(unittest.TestCase):
         w.set_option('parameters', {'m_b': 4.0})
         self.assertEqual(w.get_option('parameters'), {'m_b': 4.0})
         self.assertEqual(w.parameters['m_b'], 4.0)
+
+    def test_config_parameters_wet_running(self):
+        # the parameters must be used for the running in WET, WET-4, and WET-3
+        par = {'alpha_s': 0.1}
+        w = wilson.Wilson({'C8_bs': 1, 'CSR_bctaunutau': 1}, 160, 'WET', 'flavio')
+        w.set_option('qed_order', 0)
+        w.set_option('parameters', par)
+        wc = w.match_run(4.2, 'WET', 'flavio')
+        # leading-log QCD running
+        eta = alpha_s(160, 5, 0.1) / alpha_s(4.2, 5, 0.1)
+        self.assertAlmostEqual(wc['C8_bs'], eta**(14 / 23), places=6)
+        self.assertAlmostEqual(wc['CSR_bctaunutau'], eta**(-12 / 23), places=6)
+        for eft in ['WET-4', 'WET-3']:
+            w = wilson.Wilson({'SedRR_1112': 1}, 160, 'WET', 'JMS')
+            w.set_option('parameters', par)
+            wc = w.match_run(2, eft, 'JMS')
+            wc_ref = WETrunner(w.wc, par).run(4.2).match('WET-4', 'JMS')
+            if eft == 'WET-3':
+                wc_ref = WETrunner(wc_ref, par).run(1.3).match('WET-3', 'JMS')
+            wc_ref = WETrunner(wc_ref, par).run(2)
+            self.assertAlmostEqual(wc['SedRR_1112'], wc_ref['SedRR_1112'])
 
     def test_clearcache(self):
         w = wilson.Wilson({'CVLL_sdsd': 1}, 160, 'WET', 'flavio')
