@@ -8,6 +8,7 @@ from wilson.util import qcd
 from wilson.run.wet import rge, definitions
 from wilson.parameters import p as default_parameters
 from collections import OrderedDict
+from math import log
 import numpy as np
 
 
@@ -32,6 +33,7 @@ class WETrunner:
           Default values are used for all parameters not provided.
         - `qcd_order`: order of QCD ADMs. 0: neglect. 1 (default): LO.
         - `qed_order`: order of QED ADMs. 0: neglect. 1 (default): LO.
+          If both are 0, the coefficients in the JMS basis do not run.
         """
         assert isinstance(wc, wcxf.WC)
         assert wc.basis == 'JMS', \
@@ -73,6 +75,7 @@ class WETrunner:
         p_i = self._get_running_parameters(self.scale_in, self.f)
         p_o = self._get_running_parameters(scale_out, self.f)
         Etas = (p_i['alpha_s'] / p_o['alpha_s'])
+        log_mu = log(scale_out / self.scale_in)
         C_out = OrderedDict()
         for sector in wcxf.EFT[self.eft].sectors:
             if sector in definitions.sectors:
@@ -80,7 +83,8 @@ class WETrunner:
                     C_out.update(rge.run_sector(sector, self.C_in,
                                                 Etas, self.f, p_i, p_o,
                                                 qed_order=self.qed_order,
-                                                qcd_order=self.qcd_order))
+                                                qcd_order=self.qcd_order,
+                                                log_mu=log_mu))
         return C_out
 
     def run(self, scale_out, sectors='all'):

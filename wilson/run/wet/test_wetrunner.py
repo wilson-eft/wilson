@@ -120,8 +120,6 @@ class TestOrder(unittest.TestCase):
         cls.wet_11 = wet.WETrunner(cls.wc)
         cls.wet_11_ae0 = wet.WETrunner(cls.wc)
         cls.wet_11_ae0.parameters['alpha_e'] = 0
-        cls.wet_11_as0 = wet.WETrunner(cls.wc)
-        cls.wet_11_as0.parameters['alpha_s'] = 1e-16  # avoid div by 0
         cls.wet_10 = wet.WETrunner(cls.wc, qed_order=0)
         cls.wet_01 = wet.WETrunner(cls.wc, qcd_order=0)
         cls.wet_00 = wet.WETrunner(cls.wc, qed_order=0, qcd_order=0)
@@ -140,9 +138,32 @@ class TestOrder(unittest.TestCase):
         for k, v in wc_10.dict.items():
             self.assertAlmostEqual(v, wc_11[k], msg=f"Failed for {k}")
 
+    def test_00_all_sectors(self):
+        # running with order 0 = not running, also for dipoles
+        wc_lo = self.wet_00.run(4)
+        for k, v in self.wc.dict.items():
+            self.assertAlmostEqual(wc_lo[k], v, delta=1e-12 * abs(v), msg=f"Failed for {k}")
+
     def test_01(self):
-        # running without QED = running with alpha_e = 0
-        wc_01 = self.wet_01.run(4, ('sbsb',))
-        wc_11 = self.wet_11_as0.run(4, ('sbsb',))
-        for k, v in wc_01.dict.items():
-            self.assertAlmostEqual(v, wc_11[k], msg=f"Failed for {k}")
+        # running without QCD = running with very small alpha_s.
+        # alpha_e is also taken small because the QED running is only
+        # treated to first order if QCD is switched on.
+        # (for much smaller alpha_s, 1 - eta_s suffers from rounding errors)
+        par = {'alpha_s': 1e-8, 'alpha_e': 1e-5}
+        for eft, scale_in, scale_out in [('WET', 160, 4), ('WET-4', 4, 1.5), ('WET-3', 2, 1)]:
+            wc = get_random_wc(eft, 'JMS', scale_in)
+            wc_01 = wet.WETrunner(wc, parameters=par, qcd_order=0).run(scale_out)
+            wc_11 = wet.WETrunner(wc, parameters=par).run(scale_out)
+            for k, v in wc_11.dict.items():
+                self.assertAlmostEqual(wc_01[k], v, delta=3e-3 * abs(v), msg=f"Failed for {eft} {k}")
+
+    def test_01_analytic(self):
+        # (mubar gamma_mu P_L e)^2: gamma = 12 alpha_e / (4 pi)
+        wc = wcxf.WC('WET', 'JMS', 160, {'VeeLL_1212': 1})
+        wc_lo = wet.WETrunner(wc, qcd_order=0).run(4)
+        alpha_e = self.wet_01.parameters['alpha_e']
+        self.assertAlmostEqual(wc_lo['VeeLL_1212'], (4 / 160)**(12 * alpha_e / (4 * np.pi)))
+        # charged current: Sirlin's short-distance logarithm, gamma = -alpha_e / pi
+        wc = wcxf.WC('WET', 'JMS', 160, {'VnueduLL_1111': 1})
+        wc_lo = wet.WETrunner(wc, qcd_order=0).run(4)
+        self.assertAlmostEqual(wc_lo['VnueduLL_1111'], (4 / 160)**(-alpha_e / np.pi))
