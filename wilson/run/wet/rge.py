@@ -8,6 +8,7 @@ import numpy as np
 from functools import lru_cache
 from wilson.run.wet import adm
 from math import log, sqrt, pi
+from scipy.linalg import expm
 from wilson import wcxf
 
 @lru_cache(maxsize=32)
@@ -119,7 +120,31 @@ def scale_C(key, p):
         return 1
 
 
-def run_sector(sector, C_in, eta_s, f, p_in, p_out, qed_order=1, qcd_order=1):
+def getU_noqcd(classname, keylist, log_mu, f, p):
+    r"""Get the evolution matrix for the Wilson coefficients in `keylist` in
+    the absence of QCD, i.e. in the limit $\alpha_s\to 0$.
+
+    All parameters are kept fixed at the values `p` (at the input scale), so
+    the RGE is solved by a matrix exponential. The QCD ADM is still needed:
+    with the normalization in `scale_C`, it contains the mixing of
+    four-fermion operators into photon dipoles, which does not depend on
+    $\alpha_s$ after undoing this normalization.
+
+    - log_mu: logarithm of the ratio of output and input scale
+    """
+    p = {**p, 'alpha_s': 1e-20}
+    args = f, *[p[m] for m in ('m_u', 'm_d', 'm_s', 'm_c', 'm_b', 'm_e', 'm_mu', 'm_tau')]
+    A = (p['alpha_s'] * getattr(adm, 'adm_s_' + classname)(*args)
+         + p['alpha_e'] * getattr(adm, 'adm_e_' + classname)(*args))
+    perm_keys = get_permissible_wcs(classname, f)
+    if perm_keys != 'all':
+        # remove disallowed rows & columns if necessary
+        A = A[perm_keys][:, perm_keys]
+    scale = np.array([scale_C(key, p) for key in keylist])
+    return expm(log_mu / (4 * pi) * A.T * scale / scale[:, None])
+
+
+def run_sector(sector, C_in, eta_s, f, p_in, p_out, qed_order=1, qcd_order=1, log_mu=None):
     r"""Solve the WET RGE for a specific sector.
 
     Parameters:
@@ -130,6 +155,8 @@ def run_sector(sector, C_in, eta_s, f, p_in, p_out, qed_order=1, qcd_order=1):
     - f: number of active quark flavours
     - p_in: running parameters at the input scale
     - p_out: running parameters at the output scale
+    - log_mu: logarithm of the ratio of output and input scale. Required for
+      `qcd_order=0`, where the running cannot be expressed in terms of `eta_s`
     """
     Cdictout = OrderedDict()
     classname = sectors[sector]
@@ -142,23 +169,21 @@ def run_sector(sector, C_in, eta_s, f, p_in, p_out, qed_order=1, qcd_order=1):
         # remove disallowed keys if necessary
         keylist = np.asarray(keylist)[perm_keys]
     C_input = np.array([C_in.get(key, 0) for key in keylist])
-    if np.count_nonzero(C_input) == 0 or classname == 'inv':
-        # nothing to do for SM-like WCs or RG invariant operators
+    if (np.count_nonzero(C_input) == 0 or classname == 'inv'
+            or (qcd_order == 0 and qed_order == 0)):
+        # nothing to do for SM-like WCs, RG invariant operators, or if
+        # the running is switched off
         C_result = C_input
+    elif qcd_order == 0:
+        if log_mu is None:
+            raise ValueError("log_mu is required for qcd_order=0")
+        C_result = getU_noqcd(classname, keylist, log_mu, f, p_in) @ C_input
     else:
         C_scaled = np.asarray([C_input[i] * scale_C(key, p_in) for i, key in enumerate(keylist)])
-        if qcd_order == 0:
-            Us = np.eye(len(C_scaled))
-        elif qcd_order == 1:
-            Us = getUs(classname, eta_s, f, **p_in)
-        if qed_order == 0:
-            Ue = np.zeros(C_scaled.shape)
-        elif qed_order == 1:
-            if qcd_order == 0:
-                Ue = getUe(classname, 1, f, **p_in)
-            else:
-                Ue = getUe(classname, eta_s, f, **p_in)
-        C_out = (Us + Ue) @ C_scaled
+        U = getUs(classname, eta_s, f, **p_in)
+        if qed_order == 1:
+            U = U + getUe(classname, eta_s, f, **p_in)
+        C_out = U @ C_scaled
         C_result = [C_out[i] / scale_C(key, p_out) for i, key in enumerate(keylist)]
     for j in range(len(C_result)):
         Cdictout[keylist[j]] = C_result[j]
