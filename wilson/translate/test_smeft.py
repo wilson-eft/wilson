@@ -58,6 +58,16 @@ class TestWarsawMass(unittest.TestCase):
                         # must vanish in the mass basis, i.e. be absent
                         self.assertTrue('llphiphi_{}{}'.format(i+1, j+1) not in wcW.dict)
 
+    def test_llphiphi_offdiagonal(self):
+        # The masses for C = [[0, c/2, 0], [c/2, 0, 0], [0, 0, 0]] are 0, c/2, c/2
+        wc = wcxf.WC('SMEFT', 'Warsaw', 1000, {'llphiphi_12': 1e-14})
+        d = wc.translate('Warsaw mass').dict
+        d = {k: v for k, v in d.items() if k.startswith('llphiphi')}
+        self.assertAlmostEqual(d.pop('llphiphi_22') * 1e14, 0.5)
+        self.assertAlmostEqual(d.pop('llphiphi_33') * 1e14, 0.5)
+        for v in d.values():
+            self.assertAlmostEqual(v * 1e14, 0)
+
 
 class TestWarsawUp(unittest.TestCase):
     def test_warsaw_up(self):

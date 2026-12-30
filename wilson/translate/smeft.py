@@ -19,7 +19,7 @@ def smeft_toarray(wc_name, wc_dict):
         indices = k.split('_')[-1]  # e.g. '1213'
         indices = tuple(int(s) - 1 for s in indices)  # e.g. (1, 2, 1, 3)
         C[indices] = v
-    C = smeftutil.symmetrize({wc_name: C})[wc_name]
+    C = smeftutil.symmetrize_nonred({wc_name: C})[wc_name]
     return C
 
 

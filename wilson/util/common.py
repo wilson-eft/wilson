@@ -90,6 +90,7 @@ class EFTutil:
             self._d_4,
             self._d_6,
             self._d_7,
+            self._d_9,
         ) = self._get_scale_dict()
 
     def _get_keys_and_shapes(self):
@@ -181,6 +182,8 @@ class EFTutil:
         d_4 = np.zeros((n_gen, n_gen, n_gen, n_gen))
         d_6 = np.zeros((n_gen, n_gen, n_gen, n_gen))
         d_7 = np.zeros((n_gen, n_gen, n_gen, n_gen))
+        # class 9: symmetric matrix
+        d_9 = 2 - np.eye(n_gen)
         for i in range(n_gen):
             for j in range(n_gen):
                 for k in range(n_gen):
@@ -205,7 +208,9 @@ class EFTutil:
             scale_dict[k] = d_6
         for k in self.C_symm_keys.get(7, []) + self.C_symm_keys.get(71, []):
             scale_dict[k] = d_7
-        return scale_dict, d_4, d_6, d_7
+        for k in self.C_symm_keys.get(9, ()):
+            scale_dict[k] = d_9
+        return scale_dict, d_4, d_6, d_7, d_9
 
     def pad_C(self, C, fill_value=0):
         """In a dictionary with Wilson coefficient names as keys and numbers or
@@ -973,6 +978,7 @@ class EFTutil:
                 C_symm[i] = self.symmetrize_8(C_symm[i])
             elif i in self.C_symm_keys.get(9, ()):
                 C_symm[i] = self.symmetrize_9(C[i])
+                C_symm[i] = C_symm[i] / self._d_9
         C_symm = self.unpad_C(C_symm)
         return C_symm
 

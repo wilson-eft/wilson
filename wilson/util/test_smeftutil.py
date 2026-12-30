@@ -72,6 +72,15 @@ class TestSymm(unittest.TestCase):
                 # see eq. (10) of arXiv:1405.0486
                 npt.assert_array_almost_equal(v + v.transpose((1, 0, 2, 3)), v.transpose((1, 2, 0, 3)) + v.transpose((2, 1, 0, 3)), decimal=15)
 
+    def test_symmetrize_nonred_llphiphi(self):
+        d = {'llphiphi_11': 1, 'llphiphi_12': 2j, 'llphiphi_23': 3, 'llphiphi_33': 4}
+        arrays = smeftutil.wcxf2arrays_symmetrized(d)
+        a = arrays['llphiphi']
+        npt.assert_array_equal(a, [[1, 1j, 0], [1j, 0, 1.5], [0, 1.5, 4]])
+        # the sum over all index pairs is the sum of the non-redundant ones
+        self.assertEqual(a.sum(), sum(d.values()))
+        self.assertEqual(smeftutil.arrays2wcxf_nonred(arrays), d)
+
     def test_wcxf2array(self):
         wc = get_random_wc('SMEFT', 'Warsaw', 160)
         C = smeftutil.wcxf2arrays_symmetrized(wc.dict)
